@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ben Cinemas - Official Booking</title>
+    <style>
+        :root { --gold: #f1c40f; --bg: #121212; --card: #1e1e1e; --seat: #333; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg); color: #fff; margin: 0; padding: 20px; }
+        .container { max-width: 900px; margin: 0 auto; background: var(--card); padding: 30px; border-radius: 15px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+        h1 { text-align: center; color: var(--gold); letter-spacing: 2px; }
+        
+        .view { display: none; }
+        .view.active { display: block; }
+
+        .form-group { margin-bottom: 20px; }
+        select, input { width: 100%; padding: 12px; background: #222; border: 1px solid #444; color: white; border-radius: 5px; }
+        .btn-next { background: var(--gold); color: #000; border: none; padding: 15px; width: 100%; border-radius: 5px; font-weight: bold; cursor: pointer; }
+
+        /* SEATING GRID WITH AISLES */
+        .grid-container { 
+            display: grid; 
+            grid-template-columns: repeat(10, 1fr); 
+            gap: 6px; 
+            margin-bottom: 30px; 
+            justify-content: center;
+        }
+
+        .seat { 
+            padding: 10px 0; 
+            background: var(--seat); 
+            border: 1px solid #444; 
+            cursor: pointer; 
+            text-align: center; 
+            font-size: 0.75em; 
+            border-radius: 4px; 
+        }
+
+        /* Vertical Aisle: Gap after 5th column */
+        .seat:nth-child(10n+5) { margin-right: 25px; }
+
+        /* Horizontal Aisle: Gap after every 5 rows (50 seats) */
+        .seat:nth-child(50n + 41), .seat:nth-child(50n + 42), .seat:nth-child(50n + 43), 
+        .seat:nth-child(50n + 44), .seat:nth-child(50n + 45), .seat:nth-child(50n + 46),
+        .seat:nth-child(50n + 47), .seat:nth-child(50n + 48), .seat:nth-child(50n + 49), 
+        .seat:nth-child(50n + 50) { 
+            margin-bottom: 25px; 
+        }
+
+        .seat.selected { background: var(--gold) !important; color: #000; font-weight: bold; }
+        .seat.occupied { background: #441111 !important; cursor: not-allowed; color: #666; border: none; }
+        
+        .screen-bar { background: #555; height: 8px; width: 70%; margin: 0 auto 40px; border-radius: 5px; box-shadow: 0 4px 15px rgba(255,255,255,0.2); }
+
+        /* TICKET PREVIEW STYLING */
+        #ticket { display: none; background: #fff; color: #000; padding: 40px; border: 2px solid #000; font-family: 'Courier New', monospace; line-height: 1.6; }
+        .ticket-title { text-align: center; font-size: 1.5em; font-weight: bold; margin-bottom: 5px; }
+        .ticket-subtitle { text-align: center; font-size: 0.9em; margin-bottom: 20px; border-bottom: 1px solid #000; padding-bottom: 10px; }
+        .label { font-weight: bold; display: inline-block; width: 120px; }
+
+        @media print {
+            body * { display: none; }
+            #ticket, #ticket * { display: block; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>BEN CINEMAS</h1>
+
+    <div id="landingPage" class="view active">
+        <h2>Book Your Movie</h2>
+        <div class="form-group"><label>Movie</label><select id="movieName">
+            <option>Avatar: The Way of Water</option>
+            <option>Oppenheimer</option>
+            <option>Spider-Man: Across the Spider-Verse</option>
+        </select></div>
+        <div class="form-group"><label>Screen</label><select id="screenName">
+            <option>Screen 01 (IMAX)</option>
+            <option>Screen 02 (Premium)</option>
+            <option>Screen 03 (Gold)</option>
+        </select></div>
+        <div class="form-group"><label>Show Time</label><select id="showTime">
+            <option>10:00 AM</option>
+            <option>05:00 PM</option>
+            <option>09:30 PM</option>
+        </select></div>
+        <button class="btn-next" onclick="goToSeats()">Select Seats &rarr;</button>
+    </div>
+
+    <div id="seatingPage" class="view">
+        <div class="screen-bar"></div>
+        <div id="seatingGrid" class="grid-container"></div>
+        <div class="form-group">
+            <label>Full Name</label>
+            <input type="text" id="custName" placeholder="Enter guest name">
+        </div>
+        <div style="display:flex; justify-content: space-between; align-items: center;">
+            <p>Seats: <span id="seatList" style="color:var(--gold)">None</span></p>
+            <button class="btn-next" style="width:180px;" onclick="confirmBooking()">PRINT TICKET</button>
+        </div>
+    </div>
+</div>
+
+<div id="ticket">
+    <div class="ticket-title">BEN CINEMAS</div>
+    <div class="ticket-subtitle">OFFICIAL ENTRANCE PASS</div>
+    
+    <p><span class="label">MOVIE:</span> <span id="tMovie"></span></p>
+    <p><span class="label">SHOWTIME:</span> <span id="tTime"></span></p>
+    <p><span class="label">SCREEN NO:</span> <span id="tScreen"></span></p>
+    <p><span class="label">GUEST:</span> <span id="tGuest"></span></p>
+    <p><span class="label">SEATS:</span> <span id="tSeats"></span></p>
+    <p><span class="label">DATE:</span> <span id="tDate"></span></p>
+    
+    <hr style="border: 1px dashed #000;">
+    <p style="text-align:center; font-size: 0.8em;">Please present this ticket at the counter.<br>Enjoy the show!</p>
+</div>
+
+<script>
+    const DB_KEY = 'ben_cinemas_v4';
+    let selectedSeats = [];
+    let showDetails = {};
+
+    function goToSeats() {
+        showDetails = {
+            movie: document.getElementById('movieName').value,
+            screen: document.getElementById('screenName').value,
+            time: document.getElementById('showTime').value
+        };
+        document.getElementById('landingPage').classList.remove('active');
+        document.getElementById('seatingPage').classList.add('active');
+        renderSeats();
+    }
+
+    function renderSeats() {
+        const grid = document.getElementById('seatingGrid');
+        grid.innerHTML = '';
+        const slotKey = `${showDetails.movie}-${showDetails.screen}-${showDetails.time}`;
+        const allBookings = JSON.parse(localStorage.getItem(DB_KEY) || '{}');
+        const booked = allBookings[slotKey] || [];
+
+        const rows = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+        rows.forEach(row => {
+            for (let i = 1; i <= 10; i++) {
+                const id = row + i;
+                const div = document.createElement('div');
+                div.className = 'seat' + (booked.includes(id) ? ' occupied' : '');
+                div.innerText = id;
+                if (!booked.includes(id)) {
+                    div.onclick = () => {
+                        if (selectedSeats.includes(id)) {
+                            selectedSeats = selectedSeats.filter(s => s !== id);
+                            div.classList.remove('selected');
+                        } else if (selectedSeats.length < 10) {
+                            selectedSeats.push(id);
+                            div.classList.add('selected');
+                        }
+                        document.getElementById('seatList').innerText = selectedSeats.join(', ') || 'None';
+                    };
+                }
+                grid.appendChild(div);
+            }
+        });
+    }
+
+    function confirmBooking() {
+        const name = document.getElementById('custName').value;
+        if (!name || selectedSeats.length === 0) return alert("Select seats and enter name!");
+
+        const slotKey = `${showDetails.movie}-${showDetails.screen}-${showDetails.time}`;
+        const allBookings = JSON.parse(localStorage.getItem(DB_KEY) || '{}');
+        if (!allBookings[slotKey]) allBookings[slotKey] = [];
+        allBookings[slotKey].push(...selectedSeats);
+        localStorage.setItem(DB_KEY, JSON.stringify(allBookings));
+
+        // Sync data to Ticket
+        document.getElementById('tMovie').innerText = showDetails.movie;
+        document.getElementById('tTime').innerText = showDetails.time;
+        document.getElementById('tScreen').innerText = showDetails.screen;
+        document.getElementById('tGuest').innerText = name.toUpperCase();
+        document.getElementById('tSeats').innerText = selectedSeats.join(', ');
+        document.getElementById('tDate').innerText = new Date().toDateString();
+
+        window.print();
+        location.reload();
+    }
+</script>
+</body>
+</html>
